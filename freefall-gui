@@ -1,0 +1,35 @@
+#!/bin/bash
+# freefall-gui [ask|window|stop|status|model [NAME]|logs|restart]
+set -euo pipefail
+ENV="$HOME/.config/freefall-gui/gui.env"
+[ -r "$ENV" ] || { echo "Not installed yet: run install.sh"; exit 1; }
+get() { sed -n "s/^$1=//p" "$ENV" | tail -1; }
+URL="http://127.0.0.1:$(get FREEFALL_GUI_PORT)"; TOKEN="$(get FREEFALL_GUI_TOKEN)"
+call() { curl -sS -m 10 -H @<(printf 'X-Token: %s' "$TOKEN") "$@"; echo; }
+case "${1:-ask}" in
+  ask)
+    systemctl --user start freefall-gui freefall-companion
+    for _ in $(seq 40); do
+      gdbus call --session --dest local.freefall.Companion --object-path /Companion --method local.freefall.Companion.Ask "" >/dev/null 2>&1 && exit 0
+      sleep .25
+    done
+    echo "The companion didn't start. See: freefall-gui logs"; exit 1 ;;
+  window|open)
+    systemctl --user start freefall-gui
+    for _ in $(seq 40); do curl -sf -m 1 "$URL/health" >/dev/null && break; sleep .25; done
+    for b in vivaldi-stable vivaldi google-chrome-stable chromium brave; do
+      if command -v "$b" >/dev/null; then exec "$b" --app="$URL/#token=$TOKEN&view=${2:-work}" >/dev/null 2>&1; fi
+    done
+    exec xdg-open "$URL/#token=$TOKEN&view=${2:-work}" ;;
+  stop) call -X POST "$URL/api/stop" ;;
+  status) call "$URL/api/status" | python3 -c 'import json,sys; s=json.load(sys.stdin)["status"]; [print(f"{k:9} {v}") for k,v in [*s["notes"].items(),("model",s["model"]),("pointing",s["pointing"] or "not tested"),("mode",s["mode"])]]' ;;
+  model)
+    if [ -n "${2:-}" ]; then
+      python3 -c 'import json,sys; print(json.dumps({"model": sys.argv[1]}))' "$2" | call -d @- "$URL/api/settings" >/dev/null
+      sleep 6; exec "$0" status
+    fi
+    call "$URL/api/models" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(*d["models"], sep="\n"); [print("\nIn memory: {name}, {gb} GB, {gpu}% on the GPU".format(**m)) for m in d["loaded"]]' ;;
+  restart) systemctl --user restart freefall-gui freefall-companion ;;
+  logs) tail -n 25 "$HOME/.local/state/freefall-gui/brain.log" || true; exec journalctl --user -u freefall-gui -u freefall-companion -n 40 --no-pager ;;
+  *) sed -n 2p "$0"; exit 2 ;;
+esac

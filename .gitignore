@@ -1,0 +1,13 @@
+# tokens and personal settings: never commit
+*.env
+settings.json
+
+# built by install.sh
+ffgui-shot
+
+*.log
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/

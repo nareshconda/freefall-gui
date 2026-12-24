@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Freefall Desktop</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M7 4l18 12-8 2-4 9z' fill='%2359b4dc'/></svg>">
+<style>
+  /* Slate and sky, with canopy yellow kept for one thing: Freefall holding your mouse. */
+  :root { color-scheme: light dark;
+    --ground: #e9edf1; --sheet: #f8fafb; --well: #dce2e8; --rule: #cbd3dc; --text: #1f2a37; --soft: #566373;
+    --sky: #1b6f99; --on-sky: #fff; --pick: #d3e4ee; --canopy: #8a5a00; --canopy-bg: #fbe7b5; --bad: #a92f22; --bad-bg: #f7dcd7; --good: #2c6e49; }
+  @media (prefers-color-scheme: dark) { :root {
+    --ground: #232d3a; --sheet: #2a3645; --well: #1c2530; --rule: #3d4b5d; --text: #edf1f5; --soft: #a7b4c3;
+    --sky: #86c9e8; --on-sky: #10222e; --pick: #34495c; --canopy: #f3c559; --canopy-bg: #4a3f22; --bad: #ff9d8d; --bad-bg: #4c2c2b; --good: #93cfa6; } }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; height: 100dvh; display: flex; flex-direction: column; background: var(--ground); color: var(--text);
+    font: 15px/1.5 system-ui, "Noto Sans", sans-serif; }
+  :focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
+  button, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 1px solid var(--rule); background: var(--sheet); border-radius: 5px; padding: 6px 14px; }
+  button:hover:not(:disabled) { border-color: var(--soft); }
+  :disabled { opacity: .5; cursor: default; }
+  .main { background: var(--sky); border-color: var(--sky); color: var(--on-sky); font-weight: 600; }
+  .halt { background: var(--bad-bg); border-color: var(--bad); font-weight: 600; }
+
+  header { display: flex; align-items: stretch; gap: 22px; padding: 0 20px; background: var(--sheet); border-bottom: 1px solid var(--rule); }
+  .name { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+  .name svg { width: 17px; fill: var(--sky); }
+  nav { display: flex; gap: 2px; }
+  nav button { border: 0; border-radius: 0; background: none; padding: 12px 12px 10px; color: var(--soft); border-bottom: 2px solid transparent; }
+  nav button[aria-current=page] { color: var(--text); border-bottom-color: var(--sky); }
+  nav button:focus-visible { outline-offset: -4px; }
+  #state { margin-left: auto; align-self: center; color: var(--soft); text-align: right; }
+  #state.busy { color: var(--canopy); font-weight: 600; }
+  #notice { background: var(--bad-bg); padding: 10px 20px; overflow-wrap: anywhere; }
+
+  main { flex: 1; min-height: 0; }
+
+  /* Work */
+  #work { display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 400px); min-height: 0; }
+  .view { min-width: 0; min-height: 0; padding: 20px; display: grid; place-items: center; align-content: center; gap: 12px; }
+  .screen { position: relative; line-height: 0; }
+  .screen img { max-width: 100%; max-height: calc(100dvh - 150px); border-radius: 3px; outline: 1px solid var(--rule); }
+  .spot { position: absolute; width: 34px; height: 34px; margin: -17px 0 0 -17px; border: 3px solid var(--canopy); border-radius: 50%; box-shadow: 0 0 0 1.5px #0008, inset 0 0 0 1.5px #0008; pointer-events: none; }
+  .under { color: var(--soft); display: flex; align-items: center; gap: 12px; justify-content: center; }
+  .under p { margin: 0; }
+  .side { display: flex; flex-direction: column; min-height: 0; background: var(--sheet); border-left: 1px solid var(--rule); }
+  #log { flex: 1; overflow-y: auto; padding: 18px 20px; min-height: 90px; }
+  #log > p { margin: 0; overflow-wrap: anywhere; padding: 2px 0; }
+  #log .ask-text { font-weight: 600; font-size: 16px; line-height: 1.4; padding-bottom: 6px; }
+  #log > * + .ask-text { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--rule); }
+  #log .step, #log .quiet { color: var(--soft); }
+  #log .bad { color: var(--bad); } #log .end { color: var(--good); font-weight: 600; } #log .halted { font-weight: 600; }
+  #log small { display: block; font-size: 13px; }
+  .log-empty { color: var(--soft); }
+  #ask { background: var(--canopy-bg); padding: 16px 20px; }
+  #ask h2 { font-size: 16px; margin: 0 0 4px; }
+  #ask-what { overflow-wrap: anywhere; max-height: 7.5em; overflow-y: auto; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+  #rest { width: 100%; margin-top: 8px; background: none; border-color: transparent; text-decoration: underline; text-underline-offset: 3px; }
+  #form { border-top: 1px solid var(--rule); padding: 14px 20px 18px; }
+  .modes { display: flex; gap: 18px; }
+  .modes button { border: 0; background: none; padding: 4px 0; border-radius: 0; color: var(--soft); border-bottom: 2px solid transparent; }
+  .modes button[aria-pressed=true] { color: var(--text); font-weight: 600; border-bottom-color: var(--sky); }
+  .modes button[data-m=drive][aria-pressed=true] { color: var(--canopy); border-bottom-color: var(--canopy); }
+  .fine { color: var(--soft); font-size: 13.5px; margin: 4px 0 10px; }
+  textarea { display: block; width: 100%; min-height: 84px; resize: vertical; background: var(--well); border: 1px solid transparent; border-radius: 8px; padding: 10px 12px; }
+  ::placeholder { color: var(--soft); opacity: 1; }
+  .send { display: flex; justify-content: flex-end; margin-top: 10px; } .send button { min-width: 96px; }
+
+  /* Settings */
+  #settings { overflow-y: auto; }
+  .page { max-width: 860px; margin: 0 auto; padding: 30px 28px 60px; }
+  section + section { margin-top: 44px; }
+  h2 { font-size: 21px; line-height: 1.3; font-weight: 600; margin: 0 0 4px; }
+  .lead { color: var(--soft); margin: 0 0 16px; max-width: 62ch; }
+  .model { display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: 32px; align-items: start; }
+  #models { background: var(--sheet); border: 1px solid var(--rule); max-height: 322px; overflow-y: auto; }
+  #models label { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto 58px; gap: 12px; align-items: center; padding: 9px 14px; cursor: pointer; }
+  #models label + label { border-top: 1px solid var(--rule); }
+  #models label:has(:checked) { background: var(--pick); }
+  #models b { font-weight: 500; overflow-wrap: anywhere; } #models label:has(:checked) b { font-weight: 600; }
+  #models i { font-style: normal; font-size: 13.5px; color: var(--soft); font-variant-numeric: tabular-nums; text-align: right; }
+  #models i.good { color: var(--good); } #models i.bad { color: var(--bad); }
+  input[type=radio], input[type=checkbox] { appearance: none; width: 17px; height: 17px; margin: 0; border: 1.5px solid var(--soft); border-radius: 50%; background: var(--sheet); cursor: inherit; }
+  input[type=radio]:checked { border: 5.5px solid var(--sky); }
+  input[type=checkbox] { border-radius: 4px; }
+  input[type=checkbox]:checked { border-color: var(--sky); background: var(--sky); }
+  input[type=checkbox]:checked::after { content: ""; display: block; width: 5px; height: 9px; margin: 0 auto; border: solid var(--on-sky); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+  .landing { text-align: center; }
+  .landing svg { width: 176px; display: block; margin: 0 auto 8px; overflow: visible; }
+  .landing .ring { fill: none; stroke: var(--rule); stroke-width: 1.5; }
+  .landing .field { fill: var(--sheet); stroke: var(--soft); stroke-width: 1.5; }
+  .landing .cross { stroke: var(--rule); }
+  .landing .hit { fill: var(--sky); transition: r .5s cubic-bezier(.2, .8, .3, 1); }
+  .landing.miss .hit { fill: var(--bad); opacity: .75; }
+  .landing.none .field { stroke-dasharray: 5 5; }
+  .landing strong { display: block; font-size: 16px; }
+  .landing p { margin: 2px 0 12px; font-size: 13.5px; color: var(--soft); }
+  a { color: var(--sky); text-underline-offset: 3px; }
+  .item { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 6px 32px; padding: 18px 0; border-top: 1px solid var(--rule); }
+  .item h3 { font-size: 15px; font-weight: 600; margin: 0; } .item h3 + p { margin: 2px 0 0; color: var(--soft); font-size: 13.5px; }
+  .choice { display: grid; grid-template-columns: 18px 1fr; gap: 0 10px; align-items: start; cursor: pointer; }
+  .choice + .choice { margin-top: 12px; } .choice input { margin-top: 3px; }
+  .choice small { grid-column: 2; color: var(--soft); font-size: 13.5px; }
+  select { appearance: none; width: 100%; background: var(--sheet) no-repeat right 12px center/10px url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'><path d='M1 1l4 4 4-4' fill='none' stroke='%237d8b9b' stroke-width='1.6'/></svg>"); border: 1px solid var(--rule); border-radius: 5px; padding: 7px 32px 7px 11px; align-self: start; }
+  option { background: var(--sheet); color: var(--text); }
+  #map { position: relative; margin-top: 14px; }
+  #map button { position: absolute; display: grid; place-content: center; text-align: center; border-radius: 3px; padding: 2px; font-size: 13px; line-height: 1.35; overflow: hidden; background: var(--well); }
+  #map button[aria-pressed=true] { background: var(--pick); border: 2px solid var(--sky); font-weight: 600; }
+  dl { margin: 0; } dl div { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 16px; padding: 10px 0; border-top: 1px solid var(--rule); }
+  dt { font-weight: 600; } dd { margin: 0; color: var(--soft); overflow-wrap: anywhere; } dd.bad { color: var(--bad); }
+
+  @media (max-width: 820px) {
+    body { height: auto; min-height: 100dvh; }
+    header { flex-wrap: wrap; gap: 0 16px; padding: 0 14px; } #state { font-size: 13.5px; }
+    #work { grid-template-columns: minmax(0, 1fr); } .view { padding: 14px; } .screen img { max-height: 40dvh; }
+    .side { border-left: 0; border-top: 1px solid var(--rule); } #log { max-height: 45dvh; }
+    .page { padding: 22px 16px 40px; } .model, .item { grid-template-columns: minmax(0, 1fr); } .item { gap: 12px; }
+    dl div { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="name"><svg viewBox="0 0 20 25" aria-hidden="true"><path d="M1 0l18 13-8 2-4 10z"/></svg>Freefall</div>
+  <nav aria-label="Pages"><button id="nav-work">Work</button><button id="nav-settings">Settings</button></nav>
+  <span id="state" role="status">Connecting</span>
+</header>
+<div id="notice" role="alert" hidden></div>
+
+<main id="work">
+  <div class="view">
+    <div class="screen" id="screen" hidden><img id="shot" alt="What Freefall sees on your screen"><i class="spot" id="spot" hidden></i></div>
+    <div class="under"><p id="empty">Freefall hasn't looked at your screen yet.</p><button type="button" id="look">Look now</button></div>
+  </div>
+  <div class="side">
+    <div id="log" aria-live="polite"></div>
+    <div id="ask" role="alertdialog" aria-labelledby="ask-t" hidden>
+      <h2 id="ask-t">Allow this step?</h2><div id="ask-what"></div>
+      <div class="pair"><button id="no">Refuse</button><button class="main" id="yes">Allow</button></div>
+      <button id="rest">Allow, and don't ask again in this task</button>
+    </div>
+    <form id="form">
+      <div class="modes" role="group" aria-label="How much Freefall may do">
+        <button type="button" data-m="dry-run">Plan only</button><button type="button" data-m="guide">Explain</button><button type="button" data-m="drive">Full control</button>
+      </div>
+      <p class="fine" id="mode-hint"></p>
+      <textarea id="text" aria-label="What should Freefall do?" placeholder="Open Vivaldi and find the opening hours of the library"></textarea>
+      <div class="send"><button class="main" id="go">Start</button><button type="button" class="halt" id="stop" hidden>Stop</button></div>
+    </form>
+  </div>
+</main>
+
+<main id="settings" hidden><div class="page">
+  <section>
+    <h2>Model</h2>
+    <p class="lead">The model reads your screen and decides each step. It has to be able to see pictures, and to land on what it aims at.</p>
+    <div class="model">
+      <div><div id="models" role="radiogroup" aria-label="Ollama model"></div><p class="fine" id="load" style="margin-top:10px"></p></div>
+      <div class="landing none" id="landing">
+        <svg viewBox="0 0 176 176" role="img" aria-labelledby="land-t"><circle class="field" cx="88" cy="88" r="84"/><circle class="ring" cx="88" cy="88" r="56"/><circle class="ring" cx="88" cy="88" r="28"/><path class="cross" d="M88 4v168M4 88h168"/><circle class="hit" id="hit" cx="88" cy="88" r="0"/></svg>
+        <strong id="land-t"></strong><p id="land-p"></p>
+        <button type="button" id="test">Run pointing test</button>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>The way it works</h2>
+    <p class="lead">These apply from your next request.</p>
+    <div class="item"><div><h3>On web pages</h3></div><div role="radiogroup" aria-label="On web pages">
+      <label class="choice"><input type="radio" name="style" value="mouse">Use the mouse and keyboard<small>You see it move, click and type.</small></label>
+      <label class="choice"><input type="radio" name="style" value="links">Open pages directly<small>Faster, with less to watch.</small></label></div></div>
+    <div class="item"><div><h3>Ask me before</h3><p>Closing windows always asks.</p></div><div role="radiogroup" aria-label="Ask me before">
+      <label class="choice"><input type="radio" name="ask" value="risky">Anything that might send, delete or pay<small>Can ask often, because it can't always tell what a click lands on.</small></label>
+      <label class="choice"><input type="radio" name="ask" value="sensitive">Only passwords, payments and signatures<small>Sends and deletes go ahead without asking.</small></label></div></div>
+    <div class="item"><div><h3>This window</h3></div><label class="choice"><input type="checkbox" id="hide">Minimise it while Freefall works</label></div>
+  </section>
+
+  <section>
+    <h2>What it sees</h2>
+    <p class="lead">Screenshots go to Ollama and nowhere else.</p>
+    <div class="item"><div><h3>Monitor</h3><p>One monitor at a time gives a sharper picture.</p></div><div role="group" aria-label="Monitor">
+      <label class="choice"><input type="radio" name="screen" value="auto">The one I'm using</label>
+      <label class="choice"><input type="radio" name="screen" value="all">All of them, with less detail</label>
+      <div id="map"></div></div></div>
+    <div class="item"><div><h3><label for="width">Picture size</label></h3><p>Bigger helps with small text and busy pages, and takes longer.</p></div>
+      <select id="width"><option value="1024">1024 pixels wide, fastest</option><option value="1280">1280 pixels wide</option><option value="1600">1600 pixels wide</option><option value="1920">1920 pixels wide, slowest</option></select></div>
+  </section>
+
+  <section>
+    <h2>Connections</h2>
+    <dl><div><dt>Freefall engine</dt><dd id="c-brain"></dd></div><div><dt>Ollama</dt><dd id="c-ollama"></dd></div><div><dt>Desktop control</dt><dd id="c-desktop"></dd></div><div><dt>Esc twice to stop</dt><dd id="c-escape"></dd></div></dl>
+  </section>
+
+  <section>
+    <h2>About</h2>
+    <p class="lead">freefall-gui <span id="version"></span>, free and open source under the MIT licence. It is not made or endorsed by Freefall's authors.</p>
+    <dl>
+      <div><dt>This app</dt><dd>Made by <a href="https://github.com/nareshconda" target="_blank" rel="noreferrer">Naresh Conda</a>: the companion cursor, this window and the Linux integration. <a href="https://github.com/nareshconda/freefall-gui" target="_blank" rel="noreferrer">Source on GitHub</a></dd></div>
+      <div><dt>Mouse and keyboard</dt><dd><a href="https://github.com/nareshconda/wayland-pc-agent" target="_blank" rel="noreferrer">wayland-pc-agent</a>, also by Naresh Conda, built in</dd></div>
+      <div><dt>Original project</dt><dd><a href="https://github.com/walidboulanouar/freefall" target="_blank" rel="noreferrer">Freefall</a> by Walid Boulanouar and contributors. This app runs its engine, and began as a graphical version of its Linux command-line client.</dd></div>
+    </dl>
+  </section>
+</div></main>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  // The token arrives after the # (never sent to a server or written to a log), then stays in this browser.
+  const hash = new URLSearchParams(location.hash.slice(1));
+  let token = hash.get("token");
+  try { token ? localStorage.setItem("freefall-token", token) : token = localStorage.getItem("freefall-token"); } catch (e) {}
+  if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+  const BASE = location.pathname.replace(/\/$/, "");
+  const HINTS = { "dry-run": "Shows each step it would take. Touches nothing.", guide: "Looks at the screen and answers. Never clicks.",
+    drive: "Uses your real mouse and keyboard." };
+  let st = null, frameBusy = false, fatal = "";
+
+  async function api(path, body) {
+    const r = await fetch(BASE + "/api/" + path, { method: body ? "POST" : "GET", headers: { "X-Token": token || "", "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+    const j = await r.json().catch(() => ({ ok: false, error: "Freefall didn't answer" }));
+    if (!j.ok) throw new Error(j.error);
+    return j;
+  }
+  function notice(t) { fatal = t || ""; $("notice").textContent = fatal; $("notice").hidden = !fatal; }
+  const act = (fn) => async (e) => { if (e) e.preventDefault(); notice(""); try { await fn(e); } catch (x) { notice(x.message); } };
+  function show(view) {
+    for (const v of ["work", "settings"]) { $(v).hidden = v !== view; $("nav-" + v).toggleAttribute("aria-current", false); }
+    $("nav-" + view).setAttribute("aria-current", "page");
+    if (view === "settings") models(); else $("log").scrollTop = 1e9;
+  }
+  function line(cls, text, note, raw) {
+    const box = $("log"), end = box.scrollHeight - box.scrollTop - box.clientHeight < 60, p = document.createElement("p");
+    box.querySelector(".log-empty")?.remove();
+    p.className = cls; p.textContent = text; if (raw) p.title = raw;
+    if (note) { const s = document.createElement("small"); s.textContent = note; p.append(s); }
+    box.append(p);
+    while (box.children.length > 300) box.firstChild.remove();
+    if (end) box.scrollTop = box.scrollHeight;
+  }
+  // "click 238 70 left" reads as "Clicked at 238, 70". The original line stays in the tooltip.
+  function words(l, plan) {
+    const [, verb, rest] = l.match(/^(\S+)\s*([^]*)$/) || [, l, ""], n = rest.split(/[\s,]+/), text = rest.replace(/^"|"$/g, ""), at = `${n[0]}, ${n[1]}`;
+    const app = text.charAt(0).toUpperCase() + text.slice(1), keys = rest.replace("control", "ctrl").replace("return", "enter").split("+").map((k) => k.charAt(0).toUpperCase() + k.slice(1)).join("+");
+    const v = { click: [n[2] === "right" ? "right-click" : "click", n[2] === "right" ? "Right-clicked" : "Clicked", "at " + at], double: ["double-click", "Double-clicked", "at " + at], move: ["move", "Moved", "to " + at],
+      drag: ["drag", "Dragged", `from ${at} to ${n[2]}, ${n[3]}`], scroll: ["scroll", "Scrolled", +n[3] ? (n[3] > 0 ? "down" : "up") : (n[2] > 0 ? "right" : "left")], type: ["type", "Typed", "text"],
+      press: ["press", "Pressed", keys], open: ["open", "Opened", /^https?:/.test(text) ? text : app], wait: ["wait", "Waited", `${+n[0] / 1000} s`], point: ["point", "Pointed", "at " + (rest.match(/"(.*)"/) || [, at])[1]] }[verb];
+    return !v ? l : plan ? `Would ${v[0]} ${v[2]}` : `${v[1]} ${v[2]}`;
+  }
+  function target(t, name) {
+    const box = $("landing"); box.className = "landing" + (!t ? " none" : t.ok ? "" : " miss");
+    $("hit").setAttribute("r", t ? Math.max(4, Math.min(96, t.miss * 28)) : 0);         // the outer ring is the 3% limit
+    $("land-t").textContent = !t ? "Not tested yet" : t.ok ? `Lands within ${t.miss}%` : `Misses by ${t.miss}%`;
+    $("land-p").textContent = !t ? "Full control unlocks once this model lands inside the ring." : t.ok ? "On average, of the screen's width. Full control needs 3% or better." : "Full control needs 3% or better, so it stays locked for this model.";
+  }
+  function list(details, chosen) {
+    const box = $("models"), key = JSON.stringify([details, chosen]);
+    if (box.dataset.key === key) return;
+    box.dataset.key = key;
+    if (!details.some((d) => d.name === chosen)) details = [{ name: chosen, gb: 0, missing: true }, ...details];
+    const top = box.scrollTop;
+    box.replaceChildren(...details.map((d) => {
+      const l = document.createElement("label"), r = document.createElement("input"), b = document.createElement("b"), i = document.createElement("i"), g = document.createElement("i");
+      r.type = "radio"; r.name = "model"; r.value = d.name; r.checked = d.name === chosen; r.disabled = !!(st && (st.busy || st.setup));
+      r.onchange = act(() => api("settings", { model: d.name }).then(models));
+      b.textContent = d.name; i.textContent = d.missing ? "not installed" : !d.test ? "" : d.test.ok ? `within ${d.test.miss}%` : `misses by ${d.test.miss}%`; g.textContent = d.gb ? `${d.gb} GB` : "";
+      if (d.missing || (d.test && !d.test.ok)) i.className = "bad"; else if (d.test) i.className = "good";
+      l.append(r, b, i, g); return l;
+    }));
+    box.scrollTop = top;
+  }
+  function map(outputs, chosen, off) {
+    const box = $("map"), key = JSON.stringify([outputs, chosen, off]);
+    if (box.dataset.key === key) return;
+    box.dataset.key = key; box.hidden = outputs.length < 2;
+    if (box.hidden) return;
+    const x0 = Math.min(...outputs.map((o) => o.x)), y0 = Math.min(...outputs.map((o) => o.y)), w = Math.max(...outputs.map((o) => o.x + o.w)) - x0, h = Math.max(...outputs.map((o) => o.y + o.h)) - y0;
+    box.style.aspectRatio = `${w} / ${h}`; box.style.maxWidth = Math.min(420, 190 * w / h) + "px";
+    box.replaceChildren(...outputs.map((o) => {
+      const b = document.createElement("button"); b.type = "button"; b.disabled = off; b.setAttribute("aria-pressed", o.name === chosen);
+      Object.assign(b.style, { left: (o.x - x0) / w * 100 + "%", top: (o.y - y0) / h * 100 + "%", width: `calc(${o.w / w * 100}% - 4px)`, height: `calc(${o.h / h * 100}% - 4px)` });
+      b.textContent = o.name; b.title = `${o.name}, ${o.w} by ${o.h}`; b.onclick = act(() => api("settings", { screen: o.name })); return b;
+    }));
+  }
+  let details = [];
+  function paint(s) {
+    st = s;
+    const off = s.busy || !!s.setup, fine = { brain: "Running", ollama: "Running", desktop: "Ready to move the mouse and type", escape: "On, from any app" };
+    const problem = ["ollama", "brain", "desktop"].map((k) => s.notes[k]).find((n) => !["ok", "starting", "unknown"].includes(n));
+    for (const k of ["brain", "ollama", "desktop", "escape"]) {
+      const good = ["ok", "on"].includes(s.notes[k]), wait = ["starting", "unknown"].includes(s.notes[k]);
+      $("c-" + k).textContent = good ? fine[k] : wait ? "Starting" : k === "escape" ? "Off. Log out and back in once, so your user joins the input group." : s.notes[k];
+      $("c-" + k).className = good || wait ? "" : "bad";
+    }
+    $("notice").textContent = fatal || problem || ""; $("notice").hidden = !(fatal || problem);
+    $("state").textContent = s.setup || (s.busy ? (s.label && s.label !== "Listening" ? s.label : "Working") : s.notes.brain === "ok" ? `Ready with ${s.model}` : "Not ready");
+    $("state").className = s.busy ? "busy" : "";
+    $("ask").hidden = !s.confirm; $("ask-what").textContent = s.confirm ? s.confirm.summary : ""; $("rest").hidden = !(s.confirm && s.confirm.rest);
+    if (s.confirm && $("work").hidden) show("work");
+    document.querySelectorAll("[data-m]").forEach((b) => { b.setAttribute("aria-pressed", b.dataset.m === s.mode); b.disabled = s.busy; });
+    $("mode-hint").textContent = HINTS[s.mode] + (s.mode !== "drive" ? "" : s.notes.escape === "on" ? " Press Esc twice to stop." : " Press Meta+Space to stop.");
+    $("go").hidden = s.busy; $("look").disabled = s.busy; $("stop").hidden = !s.busy; $("go").disabled = s.notes.brain !== "ok" || !!s.setup;
+    target(s.pointing); $("test").disabled = off; $("test").textContent = s.setup ? "Testing" : s.pointing ? "Test again" : "Run pointing test";
+    list(details, s.model); document.querySelectorAll("#models input").forEach((r) => { r.disabled = off; });
+    for (const [name, value] of [["style", s.style], ["ask", s.ask], ["screen", s.screen]]) document.getElementsByName(name).forEach((r) => { r.checked = r.value === value; r.disabled = off; });
+    map(s.outputs || [], s.screen, off);
+    $("version").textContent = s.version;
+    $("width").value = s.max_width; $("hide").checked = s.hide_window; $("width").disabled = $("hide").disabled = off;
+  }
+  function frame() {
+    if (frameBusy) return; frameBusy = true;
+    const im = new Image();
+    im.onload = () => { $("shot").src = im.src; $("screen").hidden = false; $("empty").textContent = "What Freefall sees"; frameBusy = false; };
+    im.onerror = () => { frameBusy = false; };
+    im.src = `${BASE}/api/frame.jpg?n=${Date.now()}&token=${encodeURIComponent(token)}`;
+  }
+  let spotTimer;
+  function spot(p) { $("spot").hidden = false; $("spot").style.left = p[0] * 100 + "%"; $("spot").style.top = p[1] * 100 + "%"; clearTimeout(spotTimer); spotTimer = setTimeout(() => { $("spot").hidden = true; }, 6000); }
+  function on(e, old) {
+    if (e.type === "status") paint(e.status);
+    else if (e.type === "frame") { if (!document.hidden) frame(); }
+    else if (e.type === "task") line("ask-text", e.text);
+    else if (e.type === "say") line("say", e.text);
+    else if (e.type === "step") {
+      if (/^(say|done|note) /.test(e.line) && e.ok) return;        // already shown as words
+      line("step" + (e.ok ? "" : " bad"), words(e.line, e.mode === "dry-run"), e.note === "planned only" ? "" : e.note, e.line); if (e.spot && !old) spot(e.spot); }
+    else if (e.type === "error") line("bad", e.text);
+    else if (e.type === "answered") line("quiet", e.approved ? "You allowed the next step" : "You refused the next step");
+    else if (e.type === "finished") line(e.state === "done" ? "end" : "halted", e.state === "done" ? "Done" : e.title.startsWith("Stopped") || e.title.startsWith("Freefall") ? e.title : "Stopped");
+  }
+  async function models() {
+    try { const m = await api("models"); details = m.details; list(details, st ? st.model : "");
+      $("load").textContent = m.loaded.length ? m.loaded.map((x) => `${x.name.replace(/^freefall-/, "")} is in memory: ${x.gb} GB, ${x.gpu}% of it on the graphics card.`).join(" ") : "No model is in memory. The first request loads it, which takes a moment."; } catch (e) {}
+  }
+  async function open() {
+    if (!token) return notice("This window has no access token. Open Freefall from the app menu, or run: freefall-gui window");
+    try { const s = await api("status"); $("log").replaceChildren(); s.history.forEach((e) => on(e, true));
+      if (!$("log").children.length) line("log-empty", "Tell Freefall what to do below, or press Meta+Space from any app. Each step it takes is listed here."); paint(s.status); $("log").scrollTop = 1e9; } catch (e) { notice(e.message === "bad token" ? "The access token is wrong. Run: freefall-gui window" : e.message); if (e.message === "bad token") return; }
+    models(); api("look", {}).catch(() => {});
+    const es = new EventSource(`${BASE}/api/events?token=${encodeURIComponent(token)}`);
+    es.onmessage = (m) => on(JSON.parse(m.data));
+    es.onerror = () => { $("state").textContent = "Reconnecting"; };
+  }
+  $("form").addEventListener("submit", act(async () => { await api("task", { text: $("text").value }); $("text").value = ""; }));
+  $("text").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!$("go").hidden && !$("go").disabled) $("form").requestSubmit(); } });
+  $("stop").onclick = act(() => api("stop", {}));
+  $("look").onclick = act(() => api("look", {}));
+  $("yes").onclick = act(() => api("confirm", { id: st.confirm.id, approved: true }));
+  $("rest").onclick = act(() => api("confirm", { id: st.confirm.id, approved: true, rest: true }));
+  $("no").onclick = act(() => api("confirm", { id: st.confirm.id, approved: false }));
+  document.querySelectorAll("[data-m]").forEach((b) => { b.onclick = act(() => api("settings", { mode: b.dataset.m })); });
+  $("width").onchange = act(() => api("settings", { max_width: +$("width").value }));
+  for (const name of ["style", "ask", "screen"]) document.getElementsByName(name).forEach((r) => { r.onchange = act(async () => { try { await api("settings", { [name]: r.value }); } catch (x) { paint(st); throw x; } }); });
+  $("hide").onchange = act(() => api("settings", { hide_window: $("hide").checked }));
+  $("test").onclick = act(async () => { await api("pointing", {}); models(); });
+  for (const v of ["work", "settings"]) $("nav-" + v).onclick = () => show(v);
+  show(hash.get("view") === "settings" ? "settings" : "work");
+  open();
+})();
+</script>
+</body>
+</html>

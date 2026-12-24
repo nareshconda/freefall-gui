@@ -1,0 +1,36 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check the shell scripts and the companion
+        run: |
+          bash -n install.sh
+          bash -n freefall-gui
+          python -m py_compile companion.py control.py engine.py freefall_gui.py wayland_cu/*.py
+      - name: Build the screenshot helper
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libsystemd-dev
+          gcc -O2 -Wall -Werror -o /tmp/ffgui-shot shot.c -lsystemd
+      - name: Install Freefall at the commit install.sh uses
+        run: |
+          commit=$(sed -n 's/^FREEFALL_COMMIT=//p' install.sh)
+          git clone -q https://github.com/walidboulanouar/freefall /tmp/freefall
+          git -C /tmp/freefall checkout -q "$commit"
+          python -m venv /tmp/venv
+          /tmp/venv/bin/pip install -q /tmp/freefall pytest flask pillow
+      - name: Tests (the real Freefall engine, with a stand-in desktop and model)
+        run: FREEFALL_BIN=/tmp/venv/bin/freefall /tmp/venv/bin/python -m pytest -q tests
