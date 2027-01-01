@@ -21,6 +21,7 @@ class World:
     focus = None
     unloaded, fail, windows, real = [], False, [], False
     actions, prompts, created, replies, grid, slow = [], [], [], [], True, 0
+    checks, verdicts = [], []
 
 
 class H(BaseHTTPRequestHandler):
@@ -66,8 +67,11 @@ class Oll(H):
             x, y = next((x, y) for n, x, y in fg.TARGETS if n == name)
             if World.grid: x, y = round(x / 1.28), round(y / .72)       # a model that always uses the grid
             return self.out({"choices": [{"message": {"content": f"click {x} {y}"}}]})
-        World.prompts.append(b); time.sleep(World.slow)
-        text = World.replies.pop(0) if World.replies else 'done "Finished."\n'
+        if "MISSING: the first part" in json.dumps(b["messages"]):            # the finish check, not a step
+            World.checks.append(b); text = World.verdicts.pop(0) if World.verdicts else "DONE"
+        else:
+            World.prompts.append(b); time.sleep(World.slow)
+            text = World.replies.pop(0) if World.replies else 'done "Finished."\n'
         self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.end_headers()
         try:
             for l in text.splitlines(True):
@@ -106,7 +110,7 @@ def ready(c):
 def finished(c, n=0):          # n: how many had finished before, counting only what the history still holds
     return until(lambda: not c.get("/api/status").json()["status"]["busy"] and [e for e in c.get("/api/status").json()["history"] if e["type"] == "finished"][-1:], 60)
 def count(c): return len([e for e in c.get("/api/status").json()["history"] if e["type"] == "finished"])
-def reset(): World.actions.clear(); World.replies.clear(); World.prompts.clear(); World.focus = None; World.slow = 0; World.windows.clear(); World.real = False
+def reset(): World.actions.clear(); World.replies.clear(); World.prompts.clear(); World.checks.clear(); World.verdicts.clear(); World.focus = None; World.slow = 0; World.windows.clear(); World.real = False
 def mode(c, **s):
     assert c.post("/api/settings", json=s).json()["ok"]; time.sleep(.3); until(lambda: ready(c))
 
@@ -360,3 +364,36 @@ def test_passwords_and_closing_still_ask(gui):
     asked = run(gui, MAIL, [DRAFT, "click 300 300\n", "press ctrl+return\n", "press alt+f4\n", 'done "ok"\n'], False)
     assert ["f4" in c["summary"] for c in asked] == [True], asked
     mode(gui, ask="risky")
+
+
+ASK = "open gmail in vivaldi and click compose and put ann@example.com in to address and body as test by jarvis"
+DRAFT = 'open "https://mail.google.com/mail/?view=cm&fs=1&to=ann%40example.com&body=test%20by%20jarvis"\n'
+def words(c): return [e["text"] for e in c.get("/api/status").json()["history"] if e["type"] == "say"]
+
+
+def test_opening_the_app_is_not_the_whole_job(gui):
+    """What happened from Jarvis: it opened Vivaldi, wrote done, and was believed."""
+    mode(gui, mode="drive", style="mouse"); reset(); n = count(gui)
+    World.replies[:] = ['open "vivaldi"\n', 'done "Vivaldi is open."\n', DRAFT, 'done "The draft is ready."\n']
+    assert gui.post("/api/task", json={"text": ASK}).json()["ok"]; time.sleep(.5)
+    assert finished(gui, n)[0]["state"] == "done"
+    assert [a for a, _ in World.actions] == ["launch_app", "open_url"], World.actions
+    told = json.dumps(World.prompts[2]["messages"])
+    assert "Still to do: everything after opening the app" in told and "to=ann%40example.com" in told
+    assert len(World.checks) == 1 and "test by jarvis" in json.dumps(World.checks[0]) and World.checks[0]["model"] == World.prompts[0]["model"]
+    assert words(gui)[-1] == "The draft is ready."
+
+
+def test_the_model_checks_the_rest_and_never_goes_in_circles(gui):
+    reset(); n = count(gui); World.verdicts[:] = ["MISSING: the subject line", "**MISSING:** the subject line.", "MISSING: the subject line"]
+    World.replies[:] = [DRAFT, 'done "ok"\n', "click 400 300\n", 'done "ok"\n', "click 420 320\n", 'done "ok"\n', "click 1 1\n"]
+    gui.post("/api/task", json={"text": ASK}); time.sleep(.5)
+    assert finished(gui, n)[0]["state"] == "done" and len(World.checks) == 3 and len(World.prompts) == 6
+    assert "Still to do: the subject line" in json.dumps(World.prompts[2]["messages"])
+    assert words(gui)[-1] == "I stopped here, but I don't think this part got done: the subject line"
+
+
+def test_a_plain_open_stays_quick(gui):
+    reset(); n = count(gui); World.replies[:] = ['open "vivaldi"\n', 'done "Vivaldi is open."\n']
+    gui.post("/api/task", json={"text": "could you get the vivaldi browser up for me"}); time.sleep(.5)
+    assert finished(gui, n)[0]["state"] == "done" and len(World.prompts) == 2 and len(World.checks) == 1

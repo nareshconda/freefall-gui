@@ -20,7 +20,7 @@ Everything it needs is set up by one installer. Mouse and keyboard control is bu
 - **Smooth, real pointer movement** through a virtual input device, on a curve instead of jumping.
 - **Three modes:** *Plan only* touches nothing, *Explain* looks and answers, *Full control* uses the mouse and keyboard. It always starts in Plan only.
 - **A pointing test for each model.** Full control stays locked until the model lands within 3% of what it aims at.
-- **Guards for small local models,** which tend to start a finished task again: open apps are brought to the front instead of opened twice, and steps that go round in circles are refused.
+- **Guards for small local models,** which tend to start a finished task again: open apps are brought to the front instead of opened twice, steps that go round in circles are refused, and when the model says it is done, the app asks it to check the screenshot against each part of your request.
 - **A local HTTP API** with live events, for using it from another assistant.
 
 <p align="center"><img src="docs/img/settings.png" alt="Settings: the list of Ollama models with a landing target that shows how accurately the chosen one points" width="70%"></p>
